@@ -15,3 +15,11 @@ export const fmtClock = (ms: number) => {
   const d = new Date(ms);
   return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 };
+
+/** 7_920_000 -> "2h 12m", 300_000 -> "5m", 45_000 -> "45s" */
+export function fmtAway(ms: number) {
+  const m = Math.floor(ms / 60_000), h = Math.floor(m / 60);
+  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
+  if (h) return `${h}h ${m % 60}m`;
+  return m ? `${m}m` : `${Math.max(1, Math.round(ms / 1000))}s`;
+}

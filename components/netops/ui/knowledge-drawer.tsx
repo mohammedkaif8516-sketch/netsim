@@ -42,6 +42,7 @@ function Guide() {
       <ul>
         <li>Each ticket gives base XP, plus 25 for resolving inside its SLA.</li>
         <li>SLA timers count down live. <b>Pause</b> stops them, and they resume where they left off.</li>
+        <li>Closing or reloading the page holds them too: they pick up with the same time left when you return.</li>
         <li>SLA health drops for every ticket that runs out of time or is resolved late.</li>
       </ul>
       <h3>A method that works</h3>

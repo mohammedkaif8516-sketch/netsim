@@ -2793,6 +2793,113 @@ export const Note = ({
   );
 };
 
+/* ───────────────────────── interface-pill layout (shared by every <Cable>) ─────────────────────────
+ * Each cable end shows a pill with its port name, drawn just outside its device. An "Ethernet0/0" pill is ~97px wide,
+ * so on cables shorter than ~320px the two pills of one cable, or the pills of cables fanning out of one device, used to
+ * land on top of each other. We work out the real rectangles and take, per cable, the first layout where nothing collides
+ * with a pill that is already placed or with a device icon:
+ *     centred on the cable (the original look) → opposite sides of the cable → short names (Et0/0) → pushed further out
+ * Every <Cable> computes the same plan from the same state, so they always agree. Long cables are untouched.
+ */
+const P_CLEAR = 62, P_H = 18, P_MARGIN = 3;
+interface PBox { x: number; y: number; w: number; h: number }
+const pillW = (n: string) => n.length * 6.6 + 24;
+function pillAt(d: Dev, name: string, ux: number, uy: number, clear: number, shx: number, shy: number, sx: number, sy: number): PBox {
+  const w = pillW(name);
+  return {
+    w,
+    h: P_H,
+    x: d.x + ux * clear + sx + shx - (ux < -0.3 ? w : ux > 0.3 ? 0 : w / 2),
+    y: d.y + uy * clear + sy + shy - 9 + (Math.abs(uy) > 0.7 ? uy * (clear - P_CLEAR + 6) : 0),
+  };
+}
+const pHit = (p: PBox, q: PBox, m = P_MARGIN) =>
+  p.x < q.x + q.w + m && q.x < p.x + p.w + m && p.y < q.y + q.h + m && q.y < p.y + p.h + m;
+const iconBox = (d: Dev): PBox => ({ x: d.x - 34, y: d.y - 34, w: 68, h: 68 });
+
+export interface PillPlan { na: string; nb: string; ax: number; ay: number; bx: number; by: number; ca: number; cb: number }
+
+function planOne(A: Dev, ap: string, B: Dev, bp: string, taken: PBox[], icons: PBox[], sx = 0, sy = 0) {
+  const L = Math.hypot(B.x - A.x, B.y - A.y) || 1,
+    ux = (B.x - A.x) / L,
+    uy = (B.y - A.y) / L;
+  const flat = Math.abs(ux) >= Math.abs(uy); // pills are wide: on a flat cable stack them, on a steep one put them side by side
+  // a label must stay on its own device's half of the cable, or it would read as belonging to the other end
+  const ownHalf = (b: PBox, d: Dev, dx: number, dy: number) => (b.x + b.w / 2 - d.x) * dx + (b.y + b.h / 2 - d.y) * dy <= L / 2;
+  const free = (b: PBox, extra: PBox[]) => taken.every((t) => !pHit(b, t)) && extra.every((t) => !pHit(b, t)) && icons.every((i) => !pHit(b, i, 0));
+  const sa = shortIf(ap), sb = shortIf(bp);
+
+  /* stage 1: both ends together. Keeps the familiar look: centred on the cable, or mirrored on opposite sides */
+  const attempt = (na: string, nb: string, stagger: boolean) => {
+    let ax = 0, ay = 0, bx = 0, by = 0;
+    if (stagger) {
+      const a0 = pillAt(A, na, ux, uy, P_CLEAR, 0, 0, sx, sy),
+        b0 = pillAt(B, nb, -ux, -uy, P_CLEAR, 0, 0, sx, sy);
+      if (flat) {
+        const sgn = b0.y - a0.y >= 0 ? 1 : -1, step = P_H / 2 + 2; // push apart in the direction they already differ
+        ay = -sgn * step; by = sgn * step;
+      } else {
+        const sgn = b0.x + b0.w / 2 - (a0.x + a0.w / 2) >= 0 ? 1 : -1, step = Math.max(a0.w, b0.w) / 2 + 2;
+        ax = -sgn * step; bx = sgn * step;
+      }
+    }
+    const pa = pillAt(A, na, ux, uy, P_CLEAR, ax, ay, sx, sy),
+      pb = pillAt(B, nb, -ux, -uy, P_CLEAR, bx, by, sx, sy);
+    const ok = ownHalf(pa, A, ux, uy) && ownHalf(pb, B, -ux, -uy) && !pHit(pa, pb) && free(pa, []) && free(pb, []);
+    return { plan: { na, nb, ax, ay, bx, by, ca: P_CLEAR, cb: P_CLEAR } as PillPlan, boxes: [pa, pb] as [PBox, PBox], ok };
+  };
+  for (const [na, nb, st] of [[ap, bp, false], [ap, bp, true], [sa, sb, false], [sa, sb, true]] as const) {
+    const r = attempt(na, nb, st);
+    if (r.ok) return r;
+  }
+
+  /* stage 2: crowded (e.g. several cables leaving one switch). Place each label on its own: full name before short,
+     on the cable before off to the side, and at a few distances from the device. */
+  const placeEnd = (D: Dev, name: string, dx: number, dy: number, other: PBox[]) => {
+    for (const nm of [name, shortIf(name)]) {
+      const w = pillW(nm);
+      for (const off of [0, 1, -1, 2, -2]) {
+        for (const dist of [P_CLEAR, 46, 78, 94, 110]) {
+          const shx = flat ? 0 : off * (w / 2 + 2), shy = flat ? off * (P_H / 2 + 2) : 0;
+          const box = pillAt(D, nm, dx, dy, dist, shx, shy, sx, sy);
+          if (ownHalf(box, D, dx, dy) && free(box, other)) return { nm, box, shx, shy, dist };
+        }
+      }
+    }
+    return undefined;
+  };
+  const ea = placeEnd(A, ap, ux, uy, []);
+  const eb = placeEnd(B, bp, -ux, -uy, ea ? [ea.box] : []);
+  if (ea && eb) {
+    return {
+      plan: { na: ea.nm, nb: eb.nm, ax: ea.shx, ay: ea.shy, bx: eb.shx, by: eb.shy, ca: ea.dist, cb: eb.dist } as PillPlan,
+      boxes: [ea.box, eb.box] as [PBox, PBox],
+      ok: true,
+    };
+  }
+
+  /* stage 3: no clean spot at all. Choose a layout that can't mislead: short names, close to their own devices */
+  const ca = 46;
+  return {
+    plan: { na: sa, nb: sb, ax: 0, ay: 0, bx: 0, by: 0, ca, cb: ca } as PillPlan,
+    boxes: [pillAt(A, sa, ux, uy, ca, 0, 0, sx, sy), pillAt(B, sb, -ux, -uy, ca, 0, 0, sx, sy)] as [PBox, PBox],
+    ok: false,
+  };
+}
+
+/** one plan per link, in link order; pills placed earlier count as obstacles for the ones after */
+export function planPills(devs: Record<string, Dev>, links: Link[]): PillPlan[] {
+  const icons = Object.values(devs).map(iconBox);
+  const taken: PBox[] = [];
+  return links.map((l) => {
+    const A = devs[l.a[0]], B = devs[l.b[0]];
+    if (!A || !B) return { na: l.a[1], nb: l.b[1], ax: 0, ay: 0, bx: 0, by: 0, ca: P_CLEAR, cb: P_CLEAR };
+    const r = planOne(A, l.a[1], B, l.b[1], taken, icons);
+    taken.push(...r.boxes);
+    return r.plan;
+  });
+}
+
 export function Cable({
   a,
   b,
@@ -2843,19 +2950,25 @@ export function Cable({
       ? "var(--ns-down)"
       : "var(--ns-warn)";
 
-  // interface pill: port name only (unchanged from the original)
+  // this cable's slice of the shared pill plan (parallel cables with an `offset` plan on their own)
+  const idx = offset ? -1 : s.links.findIndex((l) => l.a[0] === ai && l.a[1] === ap && l.b[0] === bi && l.b[1] === bp);
+  const layout =
+    idx >= 0
+      ? planPills(s.devs, s.links)[idx]
+      : planOne(A, ap, B, bp, [], [], sx, sy).plan;
+
   const pill = (
     d: Dev,
-    raw: string,
+    name: string,
     ux2: number,
     uy2: number,
     state: string,
     key: string,
+    shx: number,
+    shy: number,
+    clear: number,
   ) => {
-    const wdt = raw.length * 6.6 + 24;
-    const x =
-      d.x + ux2 * 62 + sx - (ux2 < -0.3 ? wdt : ux2 > 0.3 ? 0 : wdt / 2);
-    const y = d.y + uy2 * 62 + sy - 9 + (Math.abs(uy2) > 0.7 ? uy2 * 6 : 0);
+    const { x, y, w: wdt } = pillAt(d, name, ux2, uy2, clear, shx, shy, sx, sy);
     const dot =
       state === "up"
         ? "var(--ns-up)"
@@ -2866,7 +2979,7 @@ export function Cable({
       <g key={key} transform={`translate(${x},${y})`}>
         <rect
           width={wdt}
-          height={18}
+          height={P_H}
           rx={9}
           fill="var(--ns-chip)"
           stroke={col}
@@ -2880,7 +2993,7 @@ export function Cable({
           fontFamily="var(--ns-mono)"
           fill="var(--ns-ink)"
         >
-          {raw}
+          {name}
         </text>
       </g>
     );
@@ -2943,8 +3056,8 @@ export function Cable({
         strokeWidth={2.2}
         strokeDasharray={live ? undefined : "6 5"}
       />
-      {pill(A, ap, ux, uy, sa, "pa")}
-      {pill(B, bp, -ux, -uy, sb, "pb")}
+      {pill(A, layout.na, ux, uy, sa, "pa", layout.ax, layout.ay, layout.ca)}
+      {pill(B, layout.nb, -ux, -uy, sb, "pb", layout.bx, layout.by, layout.cb)}
       {tag(A, ap, aTag, ux, uy, "ta")}
       {tag(B, bp, bTag, -ux, -uy, "tb")}
     </svg>

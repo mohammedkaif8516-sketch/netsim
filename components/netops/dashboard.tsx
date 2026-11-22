@@ -17,6 +17,7 @@ import { DebriefModal } from "./ui/debrief-modal";
 import { LogbookDrawer } from "./ui/logbook-drawer";
 import { useLabRecorder } from "@/lib/state/lab-session";
 import { hydrateSnapshots } from "@/lib/state/lab-snapshots";
+import { saveTimers } from "@/lib/state/timers";
 
 
 /** Composition only: state lives in state/, data in data/, labs in scenarios/. */
@@ -36,6 +37,16 @@ export function NetOpsDashboard() {
     const id = setInterval(() => useGame.getState().tick(), 1000);
     useGame.getState().tick();
     return () => clearInterval(id);
+  }, []);
+
+  // keep the saved timers fresh, and write them again the moment the page is hidden or closed
+  useEffect(() => {
+    const save = () => saveTimers(useGame.getState());
+    const onHide = () => { if (document.visibilityState === "hidden") save(); };
+    const iv = setInterval(save, 5000);
+    window.addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", onHide);
+    return () => { clearInterval(iv); window.removeEventListener("pagehide", save); document.removeEventListener("visibilitychange", onHide); save(); };
   }, []);
 
   const openTicket = (t: Ticket) => { select(t.id); setView("lab"); };
@@ -65,7 +76,7 @@ export function NetOpsDashboard() {
       <KnowledgeDrawer ticket={ticket} />
       <LogbookDrawer />
       <DebriefModal />
-      <footer className="app-footer"><span>NETOPS WORLD <span>TRAINING SIMULATOR</span></span><span>BUILD 0.7.0 <i /> ENVIRONMENT: SANDBOX</span></footer>
+      <footer className="app-footer"><span>NETOPS WORLD <span>TRAINING SIMULATOR</span></span><span>BUILD 0.8.0 <i /> ENVIRONMENT: SANDBOX</span></footer>
     </main>
   );
 }

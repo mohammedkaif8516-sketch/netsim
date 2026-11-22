@@ -13,6 +13,8 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { dropAllSessions, peekSession, sessionMs, type LabEvent } from "./lab-session";
 import { clearAllSnapshots } from "./lab-snapshots";
+import { fmtAway } from "./format";
+import { clearTimers, deadlinesFrom, loadTimers, saveTimers } from "./timers";
 import { starRating, xpBreakdown, type XpBreakdown } from "./scoring";
 import { tickets } from "@/lib/data/tickets";
 
@@ -136,7 +138,17 @@ export const useGame = create<Game>()(
       init: () => {
         if (Object.keys(get().deadlines).length) return;
         const now = Date.now();
-        set({ now, startedAt: now, deadlines: freshDeadlines(now) });
+        // timers from the last visit: remaining time is restored, so time spent away doesn't count (like Pause)
+        const saved = loadTimers();
+        const away = saved ? now - saved.savedAt : 0;
+        const notes: Note[] = [];
+        if (saved && away > 30_000)
+          notes.push({ id: now, text: saved.paused ? `Welcome back. Timers are still paused (away ${fmtAway(away)}).` : `Welcome back. Ticket timers were held while you were away (${fmtAway(away)}).`, at: now, read: false });
+        set((s) => ({
+          now, startedAt: now, deadlines: deadlinesFrom(saved, now),
+          paused: !!saved?.paused, pausedAt: saved?.paused ? now : null,
+          notes: [...notes, ...s.notes],
+        }));
       },
       tick: () => { if (!get().paused) set({ now: Date.now() }); },
       select: (id) => set({ selectedId: id, view: "map" }),
@@ -151,13 +163,17 @@ export const useGame = create<Game>()(
 
       togglePause: () => {
         const s = get(), t = Date.now();
-        if (!s.paused) return set({ paused: true, pausedAt: s.now ?? t });
-        // resume: push every deadline forward by the time spent paused
-        const gap = t - (s.pausedAt ?? t);
-        set({
-          paused: false, pausedAt: null, now: t,
-          deadlines: Object.fromEntries(Object.entries(s.deadlines).map(([k, v]) => [k, v + gap])),
-        });
+        if (!s.paused) {
+          set({ paused: true, pausedAt: s.now ?? t });
+        } else {
+          // resume: push every deadline forward by the time spent paused
+          const gap = t - (s.pausedAt ?? t);
+          set({
+            paused: false, pausedAt: null, now: t,
+            deadlines: Object.fromEntries(Object.entries(s.deadlines).map(([k, v]) => [k, v + gap])),
+          });
+        }
+        saveTimers(get()); // so a reload right now keeps the pause state
       },
 
       resolve: (id, baseXp) => {
@@ -186,6 +202,7 @@ export const useGame = create<Game>()(
           notes: [...notes, ...s.notes].slice(0, 20),
           debriefId: id, // opens the debrief
         });
+        saveTimers(get());
       },
       takeHint: (id) => set((s) => ({ hints: { ...s.hints, [id]: (s.hints[id] ?? 0) + 1 } })),
       openDebrief: (id) => set({ debriefId: id, logbookOpen: false }),
@@ -195,6 +212,7 @@ export const useGame = create<Game>()(
       readNotes: () => set((s) => ({ notes: s.notes.map((n) => ({ ...n, read: true })) })),
       resetProgress: () => {
         clearAllSnapshots();
+        clearTimers();
         dropAllSessions();
         const now = Date.now();
         set({ xp: START_XP, resolved: {}, reports: {}, hints: {}, debriefId: null, notes: [], paused: false, pausedAt: null, now, startedAt: now, deadlines: freshDeadlines(now) });
