@@ -11,6 +11,7 @@ import { nextHop } from "./next-hop";
 import { dhcpConflict, dhcpExhausted, dhcpRouter, dhcpService } from "./dhcp-variants";
 import { badGateway, badMask, linkShutdown } from "./lan-faults";
 import { interVlan, trunkAllowed, vlanAccess, vlanMissing, vtpClient } from "./vlan-faults";
+import { wanLinkShut, wanLoop } from "./wan-faults";
 import { missingReturn, printerGateway } from "./more-faults";
 
 const all: Scenario[] = [
@@ -19,6 +20,7 @@ const all: Scenario[] = [
   linkShutdown, badGateway, badMask,
   vlanAccess, vlanMissing, trunkAllowed, vtpClient, interVlan,
   missingReturn, printerGateway,
+  wanLinkShut, wanLoop
 ];
 
 export const scenarios: Record<string, Scenario> = Object.fromEntries(all.map((s) => [s.id, s]));

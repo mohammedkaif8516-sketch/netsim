@@ -1,7 +1,7 @@
 /**
  * world.ts — the one place that defines where things are.
- * country > city > building > department. Tickets point at a department id;
- * the map, ticket location text and open-ticket counts are all derived from this tree.
+ * country > city > building > department. Tickets point at a department id; the map, ticket location text and
+ * open-ticket counts are all derived from this tree. Cities carry real coordinates (lat/lon): the map projects them.
  */
 export type Tone = "blue" | "violet" | "teal";
 
@@ -21,6 +21,8 @@ export interface City {
   id: string;
   name: string;
   sites: number;
+  lat: number;
+  lon: number;
   buildings: Building[];
 }
 export interface Country {
@@ -28,9 +30,6 @@ export interface Country {
   name: string;
   code: string;
   tone: Tone;
-  /** position on the world map, in % */
-  x: number;
-  y: number;
   cities: City[];
 }
 
@@ -38,9 +37,9 @@ const dept = (id: string, name: string, devices = 6, switches = 1): Dept => ({ i
 
 export const world: Country[] = [
   {
-    id: "us", name: "United States", code: "US", tone: "blue", x: 25, y: 39,
+    id: "us", name: "United States", code: "US", tone: "blue",
     cities: [{
-      id: "aus", name: "Austin", sites: 12,
+      id: "aus", name: "Austin", sites: 12, lat: 30.27, lon: -97.74,
       buildings: [{
         id: "northstar", name: "Northstar Health", kind: "HEALTHCARE",
         departments: [dept("aus-fin", "Finance"), dept("aus-hr", "Human Resources"), dept("aus-it", "IT · Server Room", 12, 2)],
@@ -48,9 +47,9 @@ export const world: Country[] = [
     }],
   },
   {
-    id: "de", name: "Germany", code: "DE", tone: "violet", x: 53, y: 29,
+    id: "de", name: "Germany", code: "DE", tone: "violet",
     cities: [{
-      id: "muc", name: "Munich", sites: 8,
+      id: "muc", name: "Munich", sites: 8, lat: 48.14, lon: 11.58,
       buildings: [{
         id: "aerologix", name: "AeroLogix Campus", kind: "LOGISTICS",
         departments: [dept("muc-wh", "Warehouse"), dept("muc-sales", "Sales"), dept("muc-it", "IT · Server Room", 12, 2)],
@@ -58,9 +57,9 @@ export const world: Country[] = [
     }],
   },
   {
-    id: "in", name: "India", code: "IN", tone: "teal", x: 67, y: 55,
+    id: "in", name: "India", code: "IN", tone: "teal",
     cities: [{
-      id: "blr", name: "Bengaluru", sites: 16,
+      id: "blr", name: "Bengaluru", sites: 16, lat: 12.97, lon: 77.59,
       buildings: [{
         id: "meridian", name: "Meridian Bank HQ", kind: "FINANCIAL SERVICES",
         departments: [
@@ -91,3 +90,4 @@ export function placeOf(deptId: string): Place {
 }
 
 export const locationLabel = (p: Place) => `${p.city.name} · ${p.country.name}`;
+export const allCities = () => world.flatMap((c) => c.cities.map((city) => ({ country: c, city })));

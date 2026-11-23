@@ -163,4 +163,18 @@ export const debriefs: Record<string, Debrief> = {
     lesson: "'Reachable from here but not from there' usually means the destination's replies take the wrong way back.",
     review: ["show-ip-h", "ip-static", "ping-h"],
   },
+    "wan-link-shut": {
+    rootCause: "The direct Austin to Bengaluru circuit (AUS-R Ethernet0/2) was left administratively shut after maintenance.",
+    explanation: "Austin and Bengaluru only had static routes over the direct circuit, so with it down there was no path between them, even though both could still reach Munich. Static routes don't fail over on their own.",
+    solution: [{ device: "AUS-R", commands: cfg("interface Ethernet0/2", "no shutdown") }],
+    lesson: "Check the physical link first. `show ip interface brief` shows 'administratively down' in one line.",
+    review: ["brief", "no-shut", "show-route"],
+  },
+  "wan-loop": {
+    rootCause: "MUC-R sent traffic for the Bengaluru LAN (10.100.3.0/24) back towards Austin instead of on to BLR-R.",
+    explanation: "Austin forwarded Bengaluru traffic to Munich, and Munich forwarded it straight back, so each packet bounced between the two until its TTL ran out. Each router's table looked plausible on its own: the loop only shows up when you follow the packet across both.",
+    solution: [{ device: "MUC-R", commands: cfg("no ip route 10.100.3.0 255.255.255.0 172.20.1.1", "ip route 10.100.3.0 255.255.255.0 172.20.2.2") }],
+    lesson: "Repeated hops in `trace` mean a loop. Follow the packet router by router and compare each next hop with the topology.",
+    review: ["trace-h", "no-ip-route", "ip-route"],
+  },
 };

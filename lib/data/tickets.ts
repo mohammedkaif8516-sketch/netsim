@@ -64,6 +64,10 @@ export const tickets: Ticket[] = [
     "The HR VLAN exists on the distribution switch but is absent from the newly installed access switch.", "me", "vtp-client"),
   t("INC-2798", "P2", "Routing / Inter-VLAN", "Finance and HR cannot communicate", "Daniel Foster", "aus-fin", 2658, 250,
     "Both departments have working local networks, but Finance users cannot reach approved HR services on the other VLAN.", "queue", "inter-vlan"),
+  t("INC-2796", "P1", "Routing / WAN link", "Bengaluru unreachable from Austin", "Rahul Verma", "blr-it", 600, 9,
+    "After last night's maintenance window, Bengaluru can no longer reach Austin systems. Munich can still reach both sites. The direct Austin to Bengaluru circuit is suspected.", "me", "wan-link-shut"),
+  t("INC-2794", "P2", "Routing / Loop", "Austin to Bengaluru traffic never arrives", "Clara Neumann", "muc-it", 2400, 14,
+    "Traffic from Austin to Bengaluru is routed through Munich as designed, but it never arrives. A traceroute shows packets going back and forth between Austin and Munich.", "queue", "wan-loop"),
 ];
 
 export const ticketById = (id: string) => tickets.find((x) => x.id === id);

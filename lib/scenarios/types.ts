@@ -25,4 +25,6 @@ export interface Scenario {
   hints: string[];
   /** base XP for resolving (+25 if inside SLA) */
   xp: number;
+  /** Which department each device belongs to (WAN labs). Devices not listed belong to the ticket's own department. */
+  sites?: Record<string, string>;
 }
