@@ -63,7 +63,7 @@ export function NetworkLab({ ticket, scenario, store, passed, total, onBack }: P
             {hints < scenario.hints.length && <button className="quiet-button" onClick={() => takeHint(ticket.id)}>{hints ? "Another hint" : "Need a hint?"}</button>}
           </div>
           <div className="simulator-frame">
-            <NetLab title={scenario.canvas.title} width={scenario.canvas.width} height={scenario.canvas.height} store={store}>
+            <NetLab title={scenario.canvas.title} width={scenario.canvas.width} height={scenario.canvas.height} store={store} autoLabels>
               <scenario.Topology />
             </NetLab>
           </div>

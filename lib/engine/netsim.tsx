@@ -2719,6 +2719,8 @@ interface LabCtx {
   active?: string;
   w: number;
   h: number;
+  /** autoLabels: short interface names, host chips and subnet labels drawn from the live state */
+  auto?: boolean;
 }
 const Lab = createContext<LabCtx | null>(null);
 export const useLab = () => {
@@ -2802,7 +2804,7 @@ export const Note = ({
  * Every <Cable> computes the same plan from the same state, so they always agree. Long cables are untouched.
  */
 const P_CLEAR = 62, P_H = 18, P_MARGIN = 3;
-interface PBox { x: number; y: number; w: number; h: number }
+export interface PBox { x: number; y: number; w: number; h: number }
 const pillW = (n: string) => n.length * 6.6 + 24;
 function pillAt(d: Dev, name: string, ux: number, uy: number, clear: number, shx: number, shy: number, sx: number, sy: number): PBox {
   const w = pillW(name);
@@ -2900,6 +2902,228 @@ export function planPills(devs: Record<string, Dev>, links: Link[]): PillPlan[] 
   });
 }
 
+/* ───────────────────────── auto labels: interface names, host chips, subnet labels ─────────────────────────
+ * With <NetLab autoLabels>, every cable end shows  [e0/0] [.1]  (short interface name + the host part of its address) and
+ * every network is named once (10.100.1.0/24) next to its cable or under its LAN. Nothing is hand-annotated: it is all read
+ * from the live state, so it follows the lab as the player changes addresses.
+ * The same collision-free search as the classic pills runs here, treating each [pill][chip] pair as one unit.
+ */
+export const compactIf = (n: string) =>
+  n
+    .replace(/^Ethernet/, "e")
+    .replace(/^GigabitEthernet/, "g")
+    .replace(/^FastEthernet/, "f")
+    .replace(/^Serial/, "s")
+    .replace(/^Loopback/, "lo")
+    .replace(/^Port-channel/, "po")
+    .replace(/^Tunnel/, "tu");
+
+/** the host part of an address as shown on a cable: 10.100.1.100/24 -> ".100" */
+export function hostTag(ip: string, mask: string): string {
+  const p = ip.split("."), n = maskLen(mask);
+  return "." + (n >= 24 ? p.slice(3) : n >= 16 ? p.slice(2) : p.slice(1)).join(".");
+}
+const endTag = (d: Dev, raw: string): string | undefined => {
+  const i = d.ifaces[findIf(d, raw) ?? raw];
+  return i?.ip && i.mask ? hostTag(i.ip, i.mask) : undefined;
+};
+
+export interface LBox { x: number; y: number; w: number; h: number; text: string }
+export interface EndLabels { pill: LBox; tag?: LBox }
+export interface LinkLabels { a: EndLabels; b: EndLabels }
+const TAG_H = 22, TAG_GAP = 4;
+const tagW = (t: string) => t.length * 9 + 14;
+
+function endLabels(d: Dev, name: string, tag: string | undefined, ux: number, uy: number, clear: number, shx: number, shy: number, sx: number, sy: number): EndLabels {
+  const pill: LBox = { ...pillAt(d, name, ux, uy, clear, shx, shy, sx, sy), text: name };
+  if (!tag) return { pill };
+  const w = tagW(tag), flat = Math.abs(ux) >= Math.abs(uy);
+  // the chip sits right beyond its pill, further along the cable
+  return {
+    pill,
+    tag: {
+      w, h: TAG_H, text: tag,
+      x: flat ? (ux >= 0 ? pill.x + pill.w + TAG_GAP : pill.x - TAG_GAP - w) : pill.x + pill.w / 2 - w / 2,
+      y: flat ? pill.y + P_H / 2 - TAG_H / 2 : uy >= 0 ? pill.y + P_H + TAG_GAP : pill.y - TAG_GAP - TAG_H,
+    },
+  };
+}
+const unitOf = (e: EndLabels): LBox[] => (e.tag ? [e.pill, e.tag] : [e.pill]);
+/** a device node is an HTML button (icon + name + sub line): about 100 x 96 around its position */
+const nodeBox = (d: Dev): PBox => ({ x: d.x - 50, y: d.y - 48, w: 100, h: 96 });
+
+function planAutoOne(A: Dev, ap: string, B: Dev, bp: string, taken: LBox[], icons: PBox[], sx = 0, sy = 0, others: [Dev, Dev][] = []): LinkLabels {
+  const L = Math.hypot(B.x - A.x, B.y - A.y) || 1, ux = (B.x - A.x) / L, uy = (B.y - A.y) / L;
+  const flat = Math.abs(ux) >= Math.abs(uy);
+  const na = compactIf(ap), nb = compactIf(bp), tA = endTag(A, ap), tB = endTag(B, bp);
+  // a pill must stay on its own device's half of the cable, or it would read as belonging to the other end
+  const ownHalf = (b: PBox, d: Dev, dx: number, dy: number) => (b.x + b.w / 2 - d.x) * dx + (b.y + b.h / 2 - d.y) * dy <= L / 2 + 6;
+  // first pass keeps labels off OTHER cables too (a cable running through a chip hides its text); the second pass allows it
+  let strict = true;
+  const onOther = (b: LBox) =>
+    others.some(([p, q]) => {
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      for (let d = 50; d <= len - 50; d += 5) { // skip the ends: they are hidden under the device nodes
+        const x = p.x + ((q.x - p.x) * d) / len, y = p.y + ((q.y - p.y) * d) / len;
+        if (x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1) return true;
+      }
+      return false;
+    });
+  const free = (bs: LBox[], extra: LBox[]) =>
+    bs.every((b) => taken.every((t) => !pHit(b, t)) && extra.every((t) => !pHit(b, t)) && icons.every((i) => !pHit(b, i, 0)) && (!strict || !onOther(b)));
+
+  /* stage 1: both ends together: centred on the cable, or mirrored on opposite sides, optionally pushed outwards */
+  const build = (withTags: boolean, stagger: boolean, push: number) => {
+    const clear = P_CLEAR + push, ta = withTags ? tA : undefined, tb = withTags ? tB : undefined;
+    let ax = 0, ay = 0, bx = 0, by = 0;
+    if (stagger) {
+      const a0 = endLabels(A, na, ta, ux, uy, clear, 0, 0, sx, sy), b0 = endLabels(B, nb, tb, -ux, -uy, clear, 0, 0, sx, sy);
+      if (flat) {
+        // step by the height of the whole [pill][chip] unit, or the taller chip of one end touches the pill of the other
+        const sgn = b0.pill.y - a0.pill.y >= 0 ? 1 : -1, step = (ta || tb ? TAG_H : P_H) / 2 + 2;
+        ay = -sgn * step; by = sgn * step;
+      } else {
+        const w = Math.max(...[...unitOf(a0), ...unitOf(b0)].map((b) => b.w));
+        const sgn = b0.pill.x + b0.pill.w / 2 - (a0.pill.x + a0.pill.w / 2) >= 0 ? 1 : -1, step = w / 2 + 2;
+        ax = -sgn * step; bx = sgn * step;
+      }
+    }
+    const a = endLabels(A, na, ta, ux, uy, clear, ax, ay, sx, sy), b = endLabels(B, nb, tb, -ux, -uy, clear, bx, by, sx, sy);
+    const ua = unitOf(a), ub = unitOf(b);
+    const ok = ownHalf(a.pill, A, ux, uy) && ownHalf(b.pill, B, -ux, -uy) && ua.every((x) => ub.every((y) => !pHit(x, y))) && free([...ua, ...ub], []);
+    return { labels: { a, b } as LinkLabels, ok };
+  };
+  /* stage 2: crowded (several cables leave one device). Place each end on its own: on the cable first, then off to a side */
+  const placeEnd = (d: Dev, name: string, tag: string | undefined, dx: number, dy: number, other: LBox[]) => {
+    for (const off of [0, 1, -1, 2, -2])
+      for (const dist of [P_CLEAR, 78, 94, 110]) {
+        const w = Math.max(pillW(name), tag ? tagW(tag) : 0);
+        const e = endLabels(d, name, tag, dx, dy, dist, flat ? 0 : off * (w / 2 + 2), flat ? off * ((tag ? TAG_H : P_H) / 2 + 2) : 0, sx, sy);
+        if (ownHalf(e.pill, d, dx, dy) && free(unitOf(e), other)) return e;
+      }
+    return undefined;
+  };
+  // What matters most is the host chip on every interface, so it outranks keeping clear of other cables:
+  //   chip + clear of other cables, chip + a cable may graze it, and only then drop the chip
+  const passes: [boolean, boolean][] = tA || tB ? [[true, true], [true, false], [false, true], [false, false]] : [[true, true], [true, false]];
+  for (const [withTags, mode] of passes) {
+    strict = mode;
+    for (const push of [0, 30, 60])
+      for (const stagger of [false, true]) {
+        const r = build(withTags, stagger, push);
+        if (r.ok) return r.labels;
+      }
+    const a = placeEnd(A, na, withTags ? tA : undefined, ux, uy, []);
+    const b = a && placeEnd(B, nb, withTags ? tB : undefined, -ux, -uy, unitOf(a));
+    if (a && b) return { a, b };
+  }
+  /* stage 3: no clean spot: short names, no chips, close to their devices, so nothing can mislead */
+  return { a: endLabels(A, na, undefined, ux, uy, P_CLEAR, 0, 0, sx, sy), b: endLabels(B, nb, undefined, -ux, -uy, P_CLEAR, 0, 0, sx, sy) };
+}
+
+/** one named network per cable or LAN: "10.100.1.0/24" */
+function subnetLabels(devs: Record<string, Dev>, links: Link[], taken: LBox[], bounds?: { w: number; h: number }, node: (d: Dev) => PBox = nodeBox): LBox[] {
+  const out: LBox[] = [];
+  const netText = (d: Dev, raw: string) => {
+    const i = d.ifaces[findIf(d, raw) ?? raw];
+    return i?.ip && i.mask ? `${netOf(i.ip, i.mask)}/${maskLen(i.mask)}` : undefined;
+  };
+  const isSw = (d: Dev) => d.kind === "switch";
+  const box = (cx: number, cy: number, text: string): LBox => { const w = text.length * 7.6 + 14; return { x: cx - w / 2, y: cy - 9, w, h: 18, text }; };
+  const nodes = Object.values(devs).map(node);
+  const inside = (b: LBox) => !bounds || (b.x >= 4 && b.y >= 4 && b.x + b.w <= bounds.w - 4 && b.y + b.h <= bounds.h - 4);
+  // candidate spots around the anchor, nearest first; `lean` < 0 prefers above the anchor, > 0 below it
+  const offsets: [number, number][] = [];
+  for (let dx = -180; dx <= 180; dx += 12) for (let dy = -84; dy <= 96; dy += 12) offsets.push([dx, dy]);
+  // does the cable A-B pass through this box? (a network name belongs BESIDE its cable, never on it)
+  const onCable = (b: LBox, A: Dev, B: Dev) => {
+    const L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+    for (let d = 0; d <= L; d += 6) {
+      const x = A.x + ((B.x - A.x) * d) / L, y = A.y + ((B.y - A.y) * d) / L;
+      if (x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 2) return true;
+    }
+    return false;
+  };
+  const spot = (cx: number, cy: number, text: string, lean: number, cable?: [Dev, Dev]) => {
+    const ranked = offsets.map(([dx, dy]) => ({ dx, dy, cost: Math.hypot(dx, dy) + (Math.sign(dy) === -Math.sign(lean) && dy !== 0 ? 10 : 0) })).sort((p, q) => p.cost - q.cost);
+    let best: LBox | undefined, bestHits = Infinity;
+    for (const { dx, dy } of ranked) {
+      const b = box(cx + dx, cy + dy, text);
+      if (!inside(b)) continue;
+      // covering a device is worse than touching another label
+      const hits = taken.filter((t) => pHit(b, t, 2)).length + out.filter((t) => pHit(b, t, 2)).length + 3 * nodes.filter((n) => pHit(b, n, 0)).length + (cable && onCable(b, cable[0], cable[1]) ? 2 : 0);
+      if (hits === 0) return b;
+      if (hits < bestHits) { best = b; bestHits = hits; }
+    }
+    return best ?? box(cx, cy, text);
+  };
+
+  // 1. cables straight between two non-switch devices (router to router, router to host): label the cable
+  for (const l of links) {
+    const A = devs[l.a[0]], B = devs[l.b[0]];
+    if (!A || !B || isSw(A) || isSw(B)) continue;
+    const t = netText(A, l.a[1]) ?? netText(B, l.b[1]);
+    if (t) out.push(spot((A.x + B.x) / 2, (A.y + B.y) / 2, t, -1, [A, B]));
+  }
+
+  // 2. LANs: switches joined to each other form one segment; label it once, under its hosts.
+  //    The network is the gateway's (a router's address on the segment); with no router, the hosts' networks.
+  const parent: Record<string, string> = {};
+  const find = (x: string): string => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  for (const d of Object.values(devs)) if (isSw(d)) parent[d.id] = d.id;
+  for (const l of links) { const a = devs[l.a[0]], b = devs[l.b[0]]; if (a && b && isSw(a) && isSw(b)) parent[find(a.id)] = find(b.id); }
+  const segs: Record<string, { gw: string[]; host: string[]; ends: Dev[] }> = {};
+  for (const l of links) {
+    const [x, y] = [devs[l.a[0]], devs[l.b[0]]];
+    if (!x || !y) continue;
+    for (const [sw, other, port] of [[x, y, l.b[1]], [y, x, l.a[1]]] as const) {
+      if (!isSw(sw) || isSw(other)) continue;
+      const g = (segs[find(sw.id)] ??= { gw: [], host: [], ends: [] });
+      g.ends.push(other);
+      const t = netText(other, port), list = other.kind === "router" ? g.gw : g.host;
+      if (t && !list.includes(t)) list.push(t);
+    }
+  }
+  for (const g of Object.values(segs)) {
+    const nets = g.gw.length ? g.gw : g.host;
+    if (!nets.length) continue;
+    const hosts = g.ends.filter((e) => e.kind !== "router"), anchor = hosts.length ? hosts : g.ends;
+    const cx = anchor.reduce((a, d) => a + d.x, 0) / anchor.length, cy = Math.max(...anchor.map((d) => d.y)) + 78;
+    out.push(spot(cx, cy, nets.length > 3 ? `${nets.slice(0, 2).join(" · ")} +${nets.length - 2}` : nets.join(" · "), 1));
+  }
+  return out;
+}
+
+/** every cable's labels, planned together so they never collide, plus the network names */
+/** `node` overrides the device box used as an obstacle (a diagram that prints more text under a device needs a taller one) */
+export function planLabels(devs: Record<string, Dev>, links: Link[], bounds?: { w: number; h: number }, node: (d: Dev) => PBox = nodeBox): { links: LinkLabels[]; nets: LBox[] } {
+  const icons = Object.values(devs).map(node), taken: LBox[] = [];
+  const out = links.map((l) => {
+    const A = devs[l.a[0]], B = devs[l.b[0]];
+    if (!A || !B) { const z: LBox = { x: 0, y: 0, w: 0, h: 0, text: "" }; return { a: { pill: z }, b: { pill: z } } as LinkLabels; }
+    const others = links.filter((o) => o !== l).flatMap((o) => (devs[o.a[0]] && devs[o.b[0]] ? [[devs[o.a[0]], devs[o.b[0]]] as [Dev, Dev]] : []));
+    const r = planAutoOne(A, l.a[1], B, l.b[1], taken, icons, 0, 0, others);
+    taken.push(...unitOf(r.a), ...unitOf(r.b));
+    return r;
+  });
+  return { links: out, nets: subnetLabels(devs, links, taken, bounds, node) };
+}
+
+/** the network names, drawn on the lab canvas when autoLabels is on */
+function SubnetLabels() {
+  const { store, w, h } = useLab(), s = useSyncExternalStore(store.subscribe, store.get);
+  const { nets } = useMemo(() => planLabels(s.devs, s.links, { w, h }), [s, w, h]);
+  return (
+    <svg className="ns-cable" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+      {nets.map((n, i) => (
+        <text key={i} className="ns-net" x={n.x + n.w / 2} y={n.y + 13} textAnchor="middle" fontSize={13} fontFamily="var(--ns-mono)" fill="var(--ns-ink)" opacity={0.85}>
+          {n.text}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
 export function Cable({
   a,
   b,
@@ -2913,7 +3137,7 @@ export function Cable({
   bTag?: string;
   offset?: number;
 }) {
-  const { store, w, h } = useLab(),
+  const { store, w, h, auto } = useLab(),
     s = useSyncExternalStore(store.subscribe, store.get);
   useEffect(() => {
     store.link(a, b);
@@ -2999,6 +3223,32 @@ export function Cable({
     );
   };
 
+  // autoLabels: this cable's slice of the shared plan, drawn as  [e0/0][.1]
+  const autoIdx = !auto || offset ? -1 : s.links.findIndex((l) => l.a[0] === ai && l.a[1] === ap && l.b[0] === bi && l.b[1] === bp);
+  const autoPlan: LinkLabels = !auto
+    ? ({ a: { pill: { x: 0, y: 0, w: 0, h: 0, text: "" } }, b: { pill: { x: 0, y: 0, w: 0, h: 0, text: "" } } } as LinkLabels)
+    : autoIdx >= 0
+      ? planLabels(s.devs, s.links, { w, h }).links[autoIdx]
+      : planAutoOne(A, ap, B, bp, [], [nodeBox(A), nodeBox(B)], sx, sy);
+  const endG = (e: EndLabels, state: string, key: string) => {
+    const dot = state === "up" ? "var(--ns-up)" : state === "down" ? "var(--ns-down)" : "var(--ns-warn)";
+    return (
+      <g key={key}>
+        <g transform={`translate(${e.pill.x},${e.pill.y})`}>
+          <rect width={e.pill.w} height={P_H} rx={9} fill="var(--ns-chip)" stroke={col} strokeWidth={1.4} />
+          <circle cx={9} cy={9} r={3.4} fill={dot} />
+          <text x={16} y={13} fontSize={11} fontFamily="var(--ns-mono)" fill="var(--ns-ink)">{e.pill.text}</text>
+        </g>
+        {e.tag && (
+          <g transform={`translate(${e.tag.x},${e.tag.y})`}>
+            <rect width={e.tag.w} height={e.tag.h} rx={5} fill="var(--ns-chip)" stroke={col} strokeWidth={1.4} />
+            <text x={e.tag.w / 2} y={16} fontSize={14} fontWeight={700} textAnchor="middle" fontFamily="var(--ns-mono)" fill="var(--ns-ink)">{e.tag.text}</text>
+          </g>
+        )}
+      </g>
+    );
+  };
+
   // IP host tag: separate chip on the cable, placed just beyond the pill
   const tag = (
     d: Dev,
@@ -3041,6 +3291,26 @@ export function Cable({
     );
   };
 
+  // autoLabels: the line and its labels are separate layers, so a later cable's line can never paint over this cable's chips
+  if (auto)
+    return (
+      <>
+        <svg className="ns-cable" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+          <polyline
+            points={`${A.x},${A.y} ${A.x + ux * 68 + sx},${A.y + uy * 68 + sy} ${B.x - ux * 68 + sx},${B.y - uy * 68 + sy} ${B.x},${B.y}`}
+            fill="none"
+            stroke={col}
+            strokeWidth={2.2}
+            strokeDasharray={live ? undefined : "6 5"}
+          />
+        </svg>
+        <svg className="ns-cable" style={{ zIndex: 3 }} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+          {endG(autoPlan.a, sa, "a")}
+          {endG(autoPlan.b, sb, "b")}
+        </svg>
+      </>
+    );
+
   return (
     <svg
       className="ns-cable"
@@ -3056,10 +3326,19 @@ export function Cable({
         strokeWidth={2.2}
         strokeDasharray={live ? undefined : "6 5"}
       />
-      {pill(A, layout.na, ux, uy, sa, "pa", layout.ax, layout.ay, layout.ca)}
-      {pill(B, layout.nb, -ux, -uy, sb, "pb", layout.bx, layout.by, layout.cb)}
-      {tag(A, ap, aTag, ux, uy, "ta")}
-      {tag(B, bp, bTag, -ux, -uy, "tb")}
+      {auto ? (
+        <>
+          {endG(autoPlan.a, sa, "a")}
+          {endG(autoPlan.b, sb, "b")}
+        </>
+      ) : (
+        <>
+          {pill(A, layout.na, ux, uy, sa, "pa", layout.ax, layout.ay, layout.ca)}
+          {pill(B, layout.nb, -ux, -uy, sb, "pb", layout.bx, layout.by, layout.cb)}
+          {tag(A, ap, aTag, ux, uy, "ta")}
+          {tag(B, bp, bTag, -ux, -uy, "tb")}
+        </>
+      )}
     </svg>
   );
 }
@@ -3377,12 +3656,15 @@ export function NetLab({
   height = 560,
   children,
   store: providedStore,
+  autoLabels = false,
 }: {
   title: string;
   width?: number;
   height?: number;
   children: ReactNode;
   store?: Store;
+  /** draw e0/0 pills, .1 host chips and subnet labels automatically. Off by default so labs that annotate by hand are unchanged. */
+  autoLabels?: boolean;
 }) {
   const store = useMemo(() => providedStore ?? createStore(), [providedStore]);
   const [tabs, setTabs] = useState<string[]>([]),
@@ -3450,7 +3732,7 @@ export function NetLab({
   };
   const live = tabs.filter((t) => s.devs[t]);
   return (
-    <Lab.Provider value={{ store, open, active, w: width, h: height }}>
+    <Lab.Provider value={{ store, open, active, w: width, h: height, auto: autoLabels }}>
       <style>{CSS}</style>
       <section
         className="ns-lab"
@@ -3484,6 +3766,7 @@ export function NetLab({
         <div className="ns-scroll">
           <div className="ns-canvas" style={{ width, height }}>
             {children}
+            {autoLabels && <SubnetLabels />}
           </div>
         </div>
         {live.length > 0 && (
