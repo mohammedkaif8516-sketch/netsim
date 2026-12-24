@@ -33,11 +33,13 @@ export function TicketDetail({
   scenario,
   results,
   onCollapse,
+  onAfterInvestigate,
 }: {
   ticket: Ticket;
   scenario?: Scenario;
   results: boolean[];
   onCollapse?: () => void;
+  onAfterInvestigate?: () => void;
 }) {
   const { now, deadlines, resolved, resolve, setView, openDebrief } = useGame();
   const accepted = useAcceptedMap();
@@ -173,14 +175,14 @@ export function TicketDetail({
               <button
                 type="button"
                 className="resolve-action"
-                onClick={() => setView("lab")}
+                onClick={() => { setView("lab"); onAfterInvestigate?.(); }}
               >
                 <Eye size={14} aria-hidden="true" /> Investigate (read-only) <ArrowRight />
               </button>
             </>
           ) : (
             <>
-              <button type="button" className="primary-action" onClick={() => setView("lab")}>
+              <button type="button" className="primary-action" onClick={() => { setView("lab"); onAfterInvestigate?.(); }}>
                 Investigate ticket <ArrowRight />
               </button>
               <button

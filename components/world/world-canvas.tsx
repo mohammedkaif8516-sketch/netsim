@@ -7,8 +7,10 @@ import {
   Clock3,
   LocateFixed,
   Minus,
+  Network,
   Plus,
   Sparkles,
+  X,
 } from "lucide-react";
 import { AttributionControl, Map as MapLibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -87,6 +89,7 @@ export function WorldCanvas({
   const [points, setPoints] = useState<Record<string, [number, number]>>({});
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 960, h: 520 });
   const [flyingTo, setFlyingTo] = useState<string | null>(null);
+  const [wanDrawerOpen, setWanDrawerOpen] = useState(false);
 
   const cityList = useMemo(() => allCities().map((x) => x.city), []);
   const wanPairs = useMemo(() => {
@@ -134,11 +137,13 @@ export function WorldCanvas({
       const map = mapRef.current;
       if (!map) return;
       const width = containerRef.current?.clientWidth ?? 900;
-      const rightPad = width > 780 ? 250 : 60;
+      const compact = width <= 780;
       map.fitBounds(WORLD_BOUNDS, {
-        padding: { top: 82, bottom: 72, left: 82, right: rightPad },
+        padding: compact
+          ? { top: 64, bottom: 64, left: 28, right: 28 }
+          : { top: 82, bottom: 72, left: 82, right: 250 },
         duration: animate && !reducedMotion ? 600 : 0,
-        maxZoom: 3.2,
+        maxZoom: compact ? 2.4 : 3.2,
       });
     },
     [reducedMotion],
@@ -467,11 +472,32 @@ export function WorldCanvas({
         </span>
       </div>
 
-      {/* Top-Right WAN Backbone Quick Card */}
-      <aside className="lw-wan-card" aria-label="WAN backbone links">
+      {/* Mobile WAN toggle button (shown <= 780px when card is collapsed) */}
+      <button
+        type="button"
+        className={`lw-wan-mobile-btn ${wanDrawerOpen ? "open" : ""}`}
+        onClick={() => setWanDrawerOpen((o) => !o)}
+        aria-expanded={wanDrawerOpen}
+        aria-label="Toggle WAN backbone links"
+      >
+        <Network size={14} aria-hidden="true" />
+        <span>WAN</span>
+        {Object.values(summary.wan).some((w) => w.status === "down") && <i className="lw-wan-alert-dot" aria-hidden="true" />}
+      </button>
+
+      {/* Top-Right WAN Backbone Quick Card (always shown desktop; toggled on mobile) */}
+      <aside className={`lw-wan-card ${wanDrawerOpen ? "mobile-open" : ""}`} aria-label="WAN backbone links">
         <div className="lw-wan-card-head">
           <span>WAN Backbone</span>
-          <small>Click link to inspect</small>
+          <small>Tap link to inspect</small>
+          <button
+            type="button"
+            className="lw-wan-close-mobile"
+            onClick={() => setWanDrawerOpen(false)}
+            aria-label="Close WAN links"
+          >
+            <X size={14} />
+          </button>
         </div>
         {wanPairs.map(({ key, a, b }) => {
           const st = wanStatus(key);
@@ -483,7 +509,7 @@ export function WorldCanvas({
               type="button"
               className={`lw-wan-row st-${shown}`}
               disabled={!info}
-              onClick={() => info && onSelectWanTicket(info.tickets[0])}
+              onClick={() => { if (info) { setWanDrawerOpen(false); onSelectWanTicket(info.tickets[0]); } }}
             >
               <span className={`lw-wan-ico st-${shown}`}>
                 <StatusIcon st={shown} />

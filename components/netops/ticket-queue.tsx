@@ -42,7 +42,7 @@ function haystack(t: Ticket, done: boolean, accepted: boolean) {
   ].join(" ").toLowerCase();
 }
 
-export function TicketQueue({ onCollapse }: { onCollapse?: () => void } = {}) {
+export function TicketQueue({ onCollapse, onAfterSelect }: { onCollapse?: () => void; onAfterSelect?: () => void } = {}) {
   const { selectedId, select, query, setQuery, filter, setFilter, sort, setSort, now, deadlines, resolved } = useGame();
   const accepted = useAcceptedMap();
   const input = useRef<HTMLInputElement>(null);
@@ -171,7 +171,7 @@ export function TicketQueue({ onCollapse }: { onCollapse?: () => void } = {}) {
           return (
             <button
               key={t.id}
-              onClick={() => select(t.id)}
+              onClick={() => { select(t.id); onAfterSelect?.(); }}
               aria-pressed={selectedId === t.id}
               className={`ticket-card ${selectedId === t.id ? "selected" : ""} ${done ? "is-resolved" : ""} ${breached ? "is-breached" : ""} ${!isAcc ? "is-unaccepted" : ""}`}
             >

@@ -5,12 +5,17 @@ import {
   AlertOctagon,
   Cable,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock3,
-  Grid2x2,
   Eye,
+  Grid2x2,
   Lightbulb,
+  LocateFixed,
   Lock,
+  Minus,
   Play,
+  Plus,
   RotateCcw,
   Terminal,
   X,
@@ -211,6 +216,15 @@ export function RoomScene({
   const [trafficPaused, setTrafficPaused] = useState(false);
   const [activeTypes, setActiveTypes] = useState<Set<TrafficType>>(() => new Set(TRAFFIC_ORDER));
   const [blockedDev, setBlockedDev] = useState<{ id: string; hostname: string; roleLabel: string } | null>(null);
+  const [roomZoom, setRoomZoom] = useState(1);
+  const [guideOpen, setGuideOpen] = useState(true);
+
+  // Collapse the suggested commands bar by default on narrow phones so the illustrated room gets full height
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth <= 680) {
+      setGuideOpen(false);
+    }
+  }, []);
 
   const theme = roomThemeFor(deptId);
 
@@ -471,24 +485,37 @@ export function RoomScene({
         </div>
       )}
 
-      {/* Suggested checks + revealed hints strip */}
+      {/* Suggested checks + revealed hints strip (collapsible on mobile for extra canvas space) */}
       {scenario && (scenario.suggested.length > 0 || hintsRevealed > 0) && (
-        <div className="lw-room-guidance">
+        <div className={`lw-room-guidance ${guideOpen ? "is-open" : "is-collapsed"}`}>
           {scenario.suggested.length > 0 && (
-            <div className="lw-room-suggested">
-              <strong>Suggested:</strong>
-              {scenario.suggested.map((item) => (
-                <span key={item.where}>
-                  <em>{item.where}:</em>{" "}
-                  {item.commands.map((cmd, i) => (
-                    <span key={cmd}>
-                      {i > 0 && " · "}
-                      <code>{cmd}</code>
+            <>
+              <button
+                type="button"
+                className="lw-guide-toggle-mobile"
+                onClick={() => setGuideOpen((o) => !o)}
+                aria-expanded={guideOpen}
+              >
+                <span>Suggested checks</span>
+                {guideOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+              {guideOpen && (
+                <div className="lw-room-suggested">
+                  <strong>Suggested:</strong>
+                  {scenario.suggested.map((item) => (
+                    <span key={item.where}>
+                      <em>{item.where}:</em>{" "}
+                      {item.commands.map((cmd, i) => (
+                        <span key={cmd}>
+                          {i > 0 && " · "}
+                          <code>{cmd}</code>
+                        </span>
+                      ))}
                     </span>
                   ))}
-                </span>
-              ))}
-            </div>
+                </div>
+              )}
+            </>
           )}
           {hintsRevealed > 0 && (
             <div className="lw-room-hints">
@@ -515,8 +542,50 @@ export function RoomScene({
           />
         )}
 
+        {/* Room Zoom Controls (especially helpful for tapping hardware & cables on phones) */}
+        <div className="lw-room-zoom-ctrl" role="group" aria-label="Room zoom controls">
+          <button
+            type="button"
+            onClick={() => setRoomZoom((z) => Math.min(2.2, Math.round((z + 0.3) * 10) / 10))}
+            aria-label="Zoom in room"
+            title="Zoom in"
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setRoomZoom((z) => Math.max(1, Math.round((z - 0.3) * 10) / 10))}
+            aria-label="Zoom out room"
+            title="Zoom out"
+            disabled={roomZoom <= 1}
+          >
+            <Minus size={14} />
+          </button>
+          {roomZoom > 1 && (
+            <button
+              type="button"
+              onClick={() => setRoomZoom(1)}
+              aria-label="Reset room zoom"
+              title="Fit room"
+            >
+              <LocateFixed size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className={`lw-room-pan-scroll ${roomZoom > 1 ? "is-zoomed" : ""}`}>
         <svg
           className="lw-room-svg"
+          style={
+            roomZoom > 1
+              ? {
+                  width: `${Math.round(roomZoom * 100)}%`,
+                  height: `${Math.round(roomZoom * 100)}%`,
+                  minWidth: `${Math.round(bounds.w * roomZoom * 0.85)}px`,
+                  minHeight: `${Math.round(bounds.h * roomZoom * 0.85)}px`,
+                }
+              : undefined
+          }
           viewBox={`${bounds.minX.toFixed(1)} ${bounds.minY.toFixed(1)} ${bounds.w.toFixed(1)} ${bounds.h.toFixed(1)}`}
           preserveAspectRatio="xMidYMid meet"
           role="img"
@@ -752,6 +821,7 @@ export function RoomScene({
             );
           })}
         </svg>
+        </div>
 
         {/* Bottom-left prompt hint when neither CLI nor Link Inspector is open */}
         {!activeTab && selectedLinkIdx === null && !blockedDev && (

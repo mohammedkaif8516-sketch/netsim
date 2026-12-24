@@ -4015,3 +4015,698 @@ input:focus-visible,
   padding: 8px 14px;
 }
 /* === NETOPS ACCEPT SLA END === */
+
+/* === NETOPS MOBILE START === */
+/* ═════════ MOBILE & TABLET RESPONSIVE ENHANCEMENTS (360px – 980px) ═════════ */
+
+/* Desktop defaults: hide mobile-only controls cleanly */
+.lw-mobile-nav,
+.lw-mobile-backdrop,
+.lw-mobile-health-sheet,
+.lw-wan-mobile-btn,
+.lw-wan-close-mobile,
+.lw-guide-toggle-mobile {
+  display: none;
+}
+
+/* Room zoom & pan container (works smoothly on both desktop & touch) */
+.lw-room-pan-scroll {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.lw-room-pan-scroll.is-zoomed {
+  display: block;
+}
+.lw-room-zoom-ctrl {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--lw-border-strong);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--lw-shadow-sm);
+}
+.lw-room-zoom-ctrl button {
+  width: 32px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-bottom: 1px solid var(--lw-border);
+  background: transparent;
+  color: var(--lw-ink-2);
+}
+.lw-room-zoom-ctrl button:last-child { border-bottom: 0; }
+.lw-room-zoom-ctrl button:hover:not(:disabled) { background: var(--lw-brand-soft); color: var(--lw-brand); }
+.lw-room-zoom-ctrl button:disabled { opacity: 0.4; cursor: default; }
+
+/* Touch CLI Accessory Key Bar — hidden on large desktop mice, shown on touch/tablet/mobile */
+.lw-cli-touch-keys {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  background: #172736;
+  border-top: 1px solid #24394d;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.lw-cli-touch-keys::-webkit-scrollbar { display: none; }
+.lw-cli-touch-keys button {
+  flex: none;
+  min-width: 38px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #304960;
+  background: #21364a;
+  color: #e6f2fa;
+  font-family: var(--lw-font-cli);
+  font-size: 12px;
+  font-weight: 700;
+}
+.lw-cli-touch-keys button:active { background: #2f4b66; }
+.lw-cli-touch-keys .lw-touch-enter {
+  margin-left: auto;
+  background: #0e8876;
+  border-color: #14b8a6;
+  color: #ffffff;
+  font-family: var(--lw-font-sans);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .lw-cli-touch-keys { display: flex; }
+}
+
+/* ───────── TABLET & MOBILE APP SHELL (<= 980px) ───────── */
+@media (max-width: 980px) {
+  :root {
+    --lw-topbar-h: 52px;
+    --lw-mnav-h: 58px;
+  }
+
+  .netops-shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .topbar {
+    height: var(--lw-topbar-h);
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .brand-mark { width: 30px; height: 30px; border-radius: 8px; }
+  .brand-mark svg { width: 16px; height: 16px; }
+  .brand-text strong { font-size: 13.5px; }
+  .topbar-divider,
+  .rank-pill,
+  .topbar-stats {
+    display: none;
+  }
+  .tool-button {
+    padding: 6px 8px;
+    min-width: 34px;
+    min-height: 34px;
+    justify-content: center;
+  }
+  .tool-button span { display: none; }
+  .tool-world-btn span { display: inline; font-size: 12px; }
+  .icon-button { width: 34px; height: 34px; }
+  .pause-button { padding: 6px 9px; min-height: 34px; }
+
+  .workspace-shell {
+    flex: 1;
+    min-height: 0;
+    padding: 6px;
+    gap: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Hero stage always takes 100% of available space between Topbar and Mobile Bottom Nav */
+  .hero-stage {
+    flex: 1;
+    min-height: 0;
+    gap: 0;
+  }
+
+  /* Hide desktop floating edge handles & bottom health dock (replaced by Mobile Bottom Nav) */
+  .dock-handle,
+  .health-dock {
+    display: none !important;
+  }
+
+  /* Clear any desktop collapsed-dock header padding */
+  .workspace-shell.no-left .lab-heading,
+  .workspace-shell.no-left .map-header,
+  .workspace-shell.no-right .lab-heading,
+  .workspace-shell.no-right .map-header {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  /* Mobile Backdrop & Slide-Over Drawers for Queue & Ticket Details */
+  .lw-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 48;
+    background: rgba(15, 36, 55, 0.42);
+    backdrop-filter: blur(3px);
+  }
+
+  .side-dock {
+    position: fixed;
+    top: var(--lw-topbar-h);
+    bottom: calc(var(--lw-mnav-h) + env(safe-area-inset-bottom, 0px));
+    z-index: 52;
+    margin: 0 !important;
+    width: min(390px, 94vw) !important;
+    max-width: 100vw;
+    padding: 8px;
+    transition: transform 0.22s ease, opacity 0.18s ease;
+  }
+  .side-left { left: 0; }
+  .side-right { right: 0; }
+  .side-dock.mobile-closed {
+    display: none;
+    pointer-events: none;
+  }
+  .side-dock.mobile-open {
+    display: flex;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .side-dock .queue-panel,
+  .side-dock .detail-panel {
+    height: 100%;
+    max-height: none;
+    box-shadow: var(--lw-shadow-lg);
+  }
+
+  /* Mobile Global Health Sheet */
+  .lw-mobile-health-sheet {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--lw-mnav-h) + env(safe-area-inset-bottom, 0px) + 8px);
+    z-index: 52;
+    max-height: 70dvh;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid var(--lw-border-strong);
+    box-shadow: var(--lw-shadow-lg);
+    overflow: hidden;
+  }
+  .lw-mhs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--lw-border);
+    font-size: 14px;
+  }
+  .lw-mhs-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Mobile Bottom Navigation Bar */
+  .lw-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    flex: none;
+    height: calc(var(--lw-mnav-h) + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px env(safe-area-inset-bottom, 0px);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--lw-border);
+    box-shadow: 0 -4px 16px rgba(15, 36, 55, 0.06);
+    z-index: 55;
+  }
+  .lw-mobile-nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--lw-ink-3);
+    font-size: 11px;
+    font-weight: 650;
+    padding: 4px 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .lw-mobile-nav button.active {
+    color: var(--lw-brand);
+    background: var(--lw-brand-soft);
+  }
+  .lw-mnav-ico-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lw-mnav-badge {
+    position: absolute;
+    top: -6px;
+    right: -12px;
+    font-style: normal;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 99px;
+    background: var(--lw-brand);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid #ffffff;
+  }
+  .lw-mnav-prio,
+  .lw-mnav-dot {
+    position: absolute;
+    top: -2px;
+    right: -5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid #ffffff;
+  }
+  .lw-mnav-prio.prio-p1, .lw-mnav-dot.bad { background: #dc2626; }
+  .lw-mnav-prio.prio-p2, .lw-mnav-dot.warn { background: #d97706; }
+  .lw-mnav-prio.prio-p3 { background: #2563eb; }
+  .lw-mnav-dot.good { background: #16a34a; }
+
+  /* Map & Lab Headers compact */
+  .map-header {
+    padding: 9px 12px 8px;
+    gap: 8px;
+  }
+  .map-header h1 { font-size: 15.5px; }
+  .map-subtitle { display: none; }
+  .breadcrumbs {
+    height: 36px;
+    padding: 0 10px;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+  .breadcrumbs::-webkit-scrollbar { display: none; }
+  .map-bottom {
+    padding: 5px 10px;
+    font-size: 10.5px;
+  }
+  .map-bottom > span:last-child { display: none; }
+
+  /* Lab heading wraps cleanly on tablets/phones */
+  .lab-heading {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 8px 10px;
+    min-height: 0;
+  }
+  .lab-head-title {
+    order: 3;
+    flex-basis: 100%;
+    font-size: 12px;
+  }
+  .lab-head-right {
+    margin-left: auto;
+    gap: 6px;
+  }
+  .lab-head-right .live-label { display: none; }
+
+  /* Show touch key bar inside CLI on tablets/phones */
+  .lw-cli-touch-keys { display: flex; }
+}
+
+/* ───────── PHONES & SMALL TABLETS (<= 780px) ───────── */
+@media (max-width: 780px) {
+  /* World Map mobile WAN toggle & sheet */
+  .lw-wan-mobile-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 12;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid var(--lw-border-strong);
+    color: var(--lw-ink);
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: var(--lw-shadow-md);
+  }
+  .lw-wan-mobile-btn.open { border-color: var(--lw-brand); color: var(--lw-brand); }
+  .lw-wan-alert-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #dc2626;
+  }
+  .lw-wan-card {
+    display: none;
+  }
+  .lw-wan-card.mobile-open {
+    display: grid;
+    top: 50px;
+    right: 10px;
+    width: min(260px, calc(100% - 20px));
+    z-index: 16;
+  }
+  .lw-wan-close-mobile {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--lw-surface-soft);
+    color: var(--lw-ink-2);
+  }
+  .lw-world-hud {
+    top: 10px;
+    left: 10px;
+    right: 88px;
+    gap: 4px;
+  }
+  .lw-hud-pill {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+  .lw-world-legend {
+    left: 8px;
+    bottom: 8px;
+    gap: 4px;
+  }
+  .lw-world-legend span {
+    padding: 3px 8px;
+    font-size: 10px;
+  }
+  .lw-zoom-stack button {
+    width: 38px;
+    height: 36px;
+  }
+
+  /* Office Cutaway mobile refinements */
+  .lw-office-topbar {
+    padding: 8px 10px;
+    gap: 7px;
+  }
+  .lw-office-id small { display: none; }
+  .lw-office-emblem { width: 30px; height: 30px; }
+  .lw-floor-switcher {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .lw-office-wan {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lw-office-wan::-webkit-scrollbar { display: none; }
+  .lw-wan-chip { flex: none; }
+  .lw-iso-callout {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    padding: 7px 10px;
+    gap: 8px;
+  }
+  .lw-dept-strip {
+    padding: 8px 10px;
+    gap: 6px;
+    scroll-snap-type: x proximity;
+  }
+  .lw-dept-pill {
+    flex: 0 0 156px;
+    scroll-snap-align: start;
+    padding: 7px 9px;
+  }
+
+  /* Room Scene mobile refinements */
+  .lw-room-tabs-bar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .lw-room-tab {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+  .lw-rtab-subj { max-width: 120px; }
+  .lw-room-bar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .lw-room-btn {
+    padding: 5px 8px;
+    min-height: 32px;
+  }
+  .lw-readonly-banner {
+    padding: 7px 10px;
+    font-size: 11.5px;
+  }
+  .lw-guide-toggle-mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    border: 0;
+    padding: 2px 0;
+    background: transparent;
+    color: var(--lw-ink);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .lw-room-guidance { padding: 6px 10px; }
+  .lw-room-hint-pill {
+    left: 8px;
+    bottom: 8px;
+    font-size: 11px;
+    padding: 5px 10px;
+    max-width: calc(100% - 62px);
+  }
+  .lw-room-zoom-ctrl button {
+    width: 36px;
+    height: 34px;
+  }
+
+  /* Link Inspector docks as a clean bottom sheet on phones */
+  .lw-link-pop {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: calc(var(--lw-mnav-h, 58px) + env(safe-area-inset-bottom, 0px) + 8px);
+    width: auto;
+    max-height: 62dvh;
+    z-index: 56;
+  }
+
+  /* Ping Matrix safe mobile sizing */
+  .lw-matrix-pop {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+    max-width: none;
+    max-height: 62dvh;
+    overflow: auto;
+  }
+
+  /* Floating CLI becomes a full-screen mobile terminal sheet (prevents virtual keyboard crush & iOS zoom) */
+  .lw-cli-win,
+  .lw-cli-win.is-max {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    z-index: 75;
+    transform: none !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .lw-cli-titlebar { cursor: default; padding: 10px 10px 10px 12px; }
+  .lw-cli-kind,
+  .lw-cli-sc-tag,
+  .lw-cli-keys {
+    display: none;
+  }
+  .lw-cli-body {
+    font-size: 13.5px;
+    padding: 10px 12px;
+  }
+  /* 16px input font-size prevents iOS Safari from auto-zooming the viewport on focus */
+  .lw-cli-in input {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .lw-cli-foot {
+    padding: 6px 8px;
+  }
+  .lw-cli-quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    scrollbar-width: none;
+  }
+  .lw-cli-quick::-webkit-scrollbar { display: none; }
+  .lw-cli-quick button {
+    flex: none;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  /* Popovers & Drawers safe sizing */
+  .notes-popover,
+  .profile-popover {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-width: 340px;
+    margin-left: auto;
+  }
+  .kb-drawer {
+    width: 100vw;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .lw-leg-popover {
+    left: 0;
+    width: min(320px, calc(100vw - 24px));
+  }
+}
+
+/* ───────── COMPACT PHONES (<= 560px) ───────── */
+@media (max-width: 560px) {
+  .brand-text small,
+  .game-clock,
+  .pause-button span {
+    display: none;
+  }
+  .pause-button {
+    padding: 0;
+    width: 34px;
+    height: 34px;
+    justify-content: center;
+  }
+  .view-button {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+
+  /* Scale office map pins neatly so Austin, Munich & Bengaluru stay clean on 360px portrait */
+  .lw-office-pin {
+    transform-origin: center center;
+  }
+  .lw-pin-building,
+  .lw-bldg-svg {
+    width: 54px;
+    height: 50px;
+  }
+  .lw-office-pin {
+    margin-left: -27px;
+    margin-top: -38px;
+  }
+  .lw-pin-card {
+    min-width: 96px;
+    padding: 4px 7px;
+  }
+  .lw-pin-title { font-size: 11.5px; }
+  .lw-pin-sub { font-size: 9.5px; }
+  .lw-pin-meta { display: none; }
+
+  /* Debrief Modal mobile stacking (eliminates 4-column timeline overflow) */
+  .debrief {
+    width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .db-head { padding: 12px 14px; }
+  .db-head h2 { font-size: 16.5px; }
+  .db-body { padding: 12px 14px; }
+  .db-result dl {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .db-timeline li {
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto auto;
+    gap: 3px 8px;
+  }
+  .db-timeline code {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .db-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+  }
+  .db-foot .primary-action,
+  .db-foot .quiet-button {
+    width: 100%;
+    max-width: none;
+    justify-content: center;
+  }
+
+  /* Logbook 5-column stats -> 3-column wrap on narrow phones */
+  .lb-stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .lb-topic {
+    grid-template-columns: 96px 1fr 34px;
+    font-size: 12px;
+  }
+
+  /* Health Panel mobile stacking */
+  .health-summary {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .health-metrics {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Lock warning modal touch layout */
+  .lw-lock-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .lw-lock-actions button,
+  .lw-lock-actions .primary-action {
+    width: 100%;
+    justify-content: center;
+  }
+}
+/* === NETOPS MOBILE END === */

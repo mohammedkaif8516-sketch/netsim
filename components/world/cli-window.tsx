@@ -100,6 +100,51 @@ export function CliWindow({
     setHistIdx(-1);
   };
 
+  const stepHistory = (dir: -1 | 1) => {
+    const H = ses.hist;
+    if (!H.length) return;
+    const next =
+      dir === -1
+        ? histIdx < 0
+          ? H.length - 1
+          : Math.max(0, histIdx - 1)
+        : histIdx < 0
+          ? -1
+          : histIdx + 1;
+    if (next < 0 || next >= H.length) {
+      setHistIdx(-1);
+      setVal("");
+    } else {
+      setHistIdx(next);
+      setVal(H[next]);
+    }
+    inputRef.current?.focus();
+  };
+
+  const triggerTab = () => {
+    if (!ses.prompt) {
+      const completed = termComplete(store, activeId, val);
+      if (completed) setVal(completed);
+    }
+    inputRef.current?.focus();
+  };
+
+  const triggerHelp = () => {
+    if (!ses.prompt && ses.cli) {
+      pushLines(prompt + val + "?", ...termHelp(store, activeId, val));
+    }
+    inputRef.current?.focus();
+  };
+
+  const triggerCtrlC = () => {
+    pushLines(prompt + val + "^C");
+    store.update(activeId, (x) => {
+      x.session.prompt = undefined;
+    });
+    setVal("");
+    inputRef.current?.focus();
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const k = e.key;
     const ctrl = e.ctrlKey;
@@ -210,7 +255,7 @@ export function CliWindow({
       <div
         className="lw-cli-titlebar"
         onPointerDown={(e) => {
-          if (maximized || (e.target as HTMLElement).closest("button")) return;
+          if (maximized || window.innerWidth <= 768 || (e.target as HTMLElement).closest("button")) return;
           dragRef.current = { startX: e.clientX, startY: e.clientY, ox: offset.x, oy: offset.y };
         }}
       >
@@ -330,6 +375,31 @@ export function CliWindow({
             aria-label={`${dev.hostname} command input`}
           />
         </label>
+      </div>
+
+      {/* Touch CLI Accessory Keys (essential for phone/tablet keyboards without Tab or Arrows) */}
+      <div className="lw-cli-touch-keys" role="toolbar" aria-label="Console shortcut keys">
+        <button type="button" onClick={triggerTab} title="Autocomplete command">Tab</button>
+        <button type="button" onClick={triggerHelp} title="Inline command help">?</button>
+        <button type="button" onClick={() => stepHistory(-1)} aria-label="Previous command" title="Previous command">↑</button>
+        <button type="button" onClick={() => stepHistory(1)} aria-label="Next command" title="Next command">↓</button>
+        <button type="button" onClick={triggerCtrlC} title="Cancel current line or prompt">Ctrl+C</button>
+        {dev.kind !== "vpc" && (
+          <button type="button" onClick={() => { runLine("end"); inputRef.current?.focus(); }} title="Exit config mode">end</button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            store.update(activeId, (x) => { x.session.lines = []; });
+            inputRef.current?.focus();
+          }}
+          title="Clear console"
+        >
+          Clear
+        </button>
+        <button type="button" className="lw-touch-enter" onClick={() => { runLine(val); inputRef.current?.focus(); }}>
+          Send ↵
+        </button>
       </div>
 
       {/* Footer: Keyboard shortcuts + Quick inspect commands */}
