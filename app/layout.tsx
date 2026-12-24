@@ -4,7 +4,7 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: 'NetOps World — Network Operations Training',
-  description: 'Train to troubleshoot real-world network incidents in a simulated global network operations center.',
+  description: 'Train to troubleshoot real-world network incidents in a living global network operations center.',
   generator: 'v0.app',
   icons: {
     icon: [
@@ -26,8 +26,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'dark',
-  themeColor: '#080d13',
+  colorScheme: 'light',
+  themeColor: '#edf4f8',
 }
 
 export default function RootLayout({
@@ -36,7 +36,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className="light">
       <body className="antialiased">
         {children}
         {process.env.NODE_ENV === 'production' && <Analytics />}

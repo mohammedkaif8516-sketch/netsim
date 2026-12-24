@@ -1,21 +1,45 @@
 "use client";
-import { Check, Sparkles } from "lucide-react";
+
+import { Check, Circle, Sparkles } from "lucide-react";
 import type { Check as CheckDef } from "@/lib/scenarios/types";
 
 export function Checklist({ checks, results }: { checks?: CheckDef[]; results: boolean[] }) {
+  const total = checks?.length ?? 0;
+  const passed = results.filter(Boolean).length;
+
   return (
     <div className="checklist">
       <div className="checklist-heading">
-        <span>INVESTIGATION CHECKLIST</span>
-        <span className="beginner-tag"><Sparkles /> BEGINNER</span>
+        <span>Investigation Checklist</span>
+        {total > 0 ? (
+          <span className={`checklist-progress ${passed === total ? "all-done" : ""}`}>
+            {passed}/{total} done
+          </span>
+        ) : (
+          <span className="beginner-tag"><Sparkles aria-hidden="true" /> Guided</span>
+        )}
       </div>
-      {!checks?.length && <div className="check-row"><span className="check-empty" /><span>The lab for this ticket hasn&apos;t been built yet.</span></div>}
-      {checks?.map((c, i) => (
-        <div className="check-row" key={c.id}>
-          {results[i] ? <span className="check-done"><Check size={12} /></span> : <span className="check-empty" />}
-          <span style={results[i] ? { opacity: 0.6, textDecoration: "line-through" } : undefined}>{c.label}</span>
+
+      {!checks?.length && (
+        <div className="check-row">
+          <Circle size={14} className="check-empty-ico" aria-hidden="true" />
+          <span>The lab for this ticket hasn&apos;t been built yet.</span>
         </div>
-      ))}
+      )}
+
+      {checks?.map((c, i) => {
+        const done = !!results[i];
+        return (
+          <div className={`check-row ${done ? "is-done" : ""}`} key={c.id}>
+            {done ? (
+              <span className="check-done" aria-label="Passed"><Check size={11} strokeWidth={3} /></span>
+            ) : (
+              <span className="check-empty" aria-label="Pending" />
+            )}
+            <span>{c.label}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
