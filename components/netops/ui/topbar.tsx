@@ -8,7 +8,10 @@ import {
   CheckCircle2,
   CircleHelp,
   ClipboardList,
+  Download,
   Globe2,
+  Maximize,
+  Minimize,
   Pause,
   Play,
   RotateCcw,
@@ -18,6 +21,7 @@ import {
 import { levelInfo, resolvedToday, resolvedTotal, slaHealth, useGame } from "@/lib/state/game-store";
 import { fmtClock } from "@/lib/state/format";
 import { clearAllAccepted, holdUnacceptedDeadlines } from "@/lib/view/accepted-store";
+import { usePwaAndFullscreen } from "@/lib/view/pwa-fullscreen";
 
 export function Topbar({ onGoHome }: { onGoHome?: () => void } = {}) {
   const { xp, now, paused, togglePause, notes, readNotes, resetProgress, openKb, setLogbook, view } = useGame();
@@ -27,16 +31,27 @@ export function Topbar({ onGoHome }: { onGoHome?: () => void } = {}) {
   const lv = levelInfo(solved);
   const [showProfile, setShowProfile] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const {
+    canNativeInstall,
+    isInstalled,
+    isIos,
+    isFullscreen,
+    canFullscreen,
+    toggleFullscreen,
+    triggerInstall,
+  } = usePwaAndFullscreen();
   const popRef = useRef<HTMLDivElement>(null);
   const unread = notes.filter((n) => !n.read).length;
 
   useEffect(() => {
-    if (!showProfile && !showNotes) return;
+    if (!showProfile && !showNotes && !showInstallHelp) return;
     const onDown = (e: MouseEvent) => {
       if (popRef.current && !popRef.current.contains(e.target as Node)) {
         if (showNotes) readNotes();
         setShowNotes(false);
         setShowProfile(false);
+        setShowInstallHelp(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
@@ -44,6 +59,7 @@ export function Topbar({ onGoHome }: { onGoHome?: () => void } = {}) {
         if (showNotes) readNotes();
         setShowNotes(false);
         setShowProfile(false);
+        setShowInstallHelp(false);
       }
     };
     document.addEventListener("mousedown", onDown);
@@ -52,12 +68,23 @@ export function Topbar({ onGoHome }: { onGoHome?: () => void } = {}) {
       document.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
     };
-  }, [showProfile, showNotes, readNotes]);
+  }, [showProfile, showNotes, showInstallHelp, readNotes]);
 
   const toggleNotes = () => {
     if (showNotes) readNotes();
     setShowNotes(!showNotes);
     setShowProfile(false);
+    setShowInstallHelp(false);
+  };
+
+  const handleInstallClick = async () => {
+    setShowProfile(false);
+    if (showNotes) readNotes();
+    setShowNotes(false);
+    const result = await triggerInstall();
+    if (result === "manual") {
+      setShowInstallHelp((prev) => !prev);
+    }
   };
 
   const left = lv.next !== undefined ? lv.next - solved : 0;
@@ -138,6 +165,31 @@ export function Topbar({ onGoHome }: { onGoHome?: () => void } = {}) {
           <button className="icon-button" aria-label="How it works" title="How it works" onClick={() => openKb("guide")}>
             <CircleHelp />
           </button>
+          {!isInstalled && (
+            <button
+              type="button"
+              className={`tool-button tool-install-btn ${canNativeInstall ? "is-ready" : ""}`}
+              onClick={handleInstallClick}
+              aria-label="Install NetOps World app"
+              title={canNativeInstall ? "Install NetOps World as an app" : "How to install NetOps World"}
+              aria-expanded={showInstallHelp}
+            >
+              <Download aria-hidden="true" />
+              <span>Install</span>
+            </button>
+          )}
+          {canFullscreen && (
+            <button
+              type="button"
+              className={`icon-button fs-button ${isFullscreen ? "is-fs" : ""}`}
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              title={isFullscreen ? "Exit fullscreen (Esc)" : "Enter fullscreen"}
+              aria-pressed={isFullscreen}
+            >
+              {isFullscreen ? <Minimize /> : <Maximize />}
+            </button>
+          )}
         </nav>
 
         <div className="topbar-divider" />
@@ -165,11 +217,11 @@ export function Topbar({ onGoHome }: { onGoHome?: () => void } = {}) {
 
         <button
           className="profile-button"
-          onClick={() => { setShowProfile(!showProfile); setShowNotes(false); }}
+          onClick={() => { setShowProfile(!showProfile); setShowNotes(false); setShowInstallHelp(false); }}
           aria-label="Open player profile"
           aria-expanded={showProfile}
         >
-          <span>AS</span>
+          <span>GS</span>
         </button>
       </header>
 
@@ -194,11 +246,42 @@ export function Topbar({ onGoHome }: { onGoHome?: () => void } = {}) {
         </div>
       )}
 
+      {showInstallHelp && !isInstalled && (
+        <div className="install-popover" role="dialog" aria-label="Install NetOps World">
+          <div className="popover-head">
+            <strong>Install NetOps World</strong>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setShowInstallHelp(false)}
+              aria-label="Close install instructions"
+            >
+              <X />
+            </button>
+          </div>
+          <div className="install-pop-body">
+            {isIos ? (
+              <ol>
+                <li>Tap the <b>Share</b> button in Safari&apos;s toolbar.</li>
+                <li>Scroll down and choose <b>Add to Home Screen</b>.</li>
+                <li>Tap <b>Add</b> to launch NetOps World full-screen like a native app.</li>
+              </ol>
+            ) : (
+              <ol>
+                <li>Look for the <b>Install</b> icon on the right side of your browser&apos;s address bar.</li>
+                <li>Or open the browser menu (<b>⋮</b>) and select <b>Install NetOps World</b> / <b>Add to Home Screen</b>.</li>
+              </ol>
+            )}
+            <small>Note: Automatic install prompts require HTTPS (or localhost) in Chrome, Edge, or Brave.</small>
+          </div>
+        </div>
+      )}
+
       {showProfile && (
         <div className="profile-popover" role="dialog" aria-label="Player profile">
           <button className="close-popover" onClick={() => setShowProfile(false)} aria-label="Close profile"><X /></button>
-          <span className="profile-avatar">AS</span>
-          <b>Alex Sharma</b>
+          <span className="profile-avatar">GS</span>
+          <b>Guest</b>
           <small>{lv.rank} · Level {lv.level}</small>
           <div className="profile-xp">
             <span>{xp} XP · {solved} resolved</span>

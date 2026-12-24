@@ -4,8 +4,15 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: 'NetOps World — Network Operations Training',
+  applicationName: 'NetOps World',
   description: 'Train to troubleshoot real-world network incidents in a living global network operations center.',
   generator: 'v0.app',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'NetOps World',
+  },
   icons: {
     icon: [
       {

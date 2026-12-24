@@ -115,7 +115,7 @@ export function TicketDetail({
             <dt>Assigned to</dt>
             <dd>
               {isAcc || ticket.assignee === "me" ? (
-                <span className="assignee"><span>AS</span> Alex Sharma</span>
+                <span className="assignee"><span>GS</span> Guest</span>
               ) : (
                 "Unassigned"
               )}
